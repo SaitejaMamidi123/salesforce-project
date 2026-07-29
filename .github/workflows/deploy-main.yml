@@ -19,7 +19,7 @@ jobs:
           node-version: 20
 
       - name: Install project dependencies
-        run: npm ci
+        run: npm install
 
       - name: Install Salesforce CLI
         run: npm install --global @salesforce/cli
