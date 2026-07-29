@@ -3,7 +3,7 @@ name: Validate Salesforce Metadata
 on:
   pull_request:
     branches:
-      - main
+      - chakki
 
 jobs:
   validate:

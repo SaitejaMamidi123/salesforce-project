@@ -2,8 +2,8 @@
 
 This project now includes:
 
-- `.github/workflows/validate-pr.yml`: validates metadata for pull requests to `main`
-- `.github/workflows/deploy-main.yml`: deploys metadata automatically on merge to `main`
+- `.github/workflows/validate-pr.yml`: validates metadata for pull requests to `chakki`
+- `.github/workflows/deploy-main.yml`: deploys metadata automatically on merge to `chakki`
 
 ## One-time setup in GitHub
 
@@ -26,8 +26,8 @@ Copy the `Sfdx Auth Url` value and store it in the `SFDX_AUTH_URL` GitHub secret
 
 ## How it works
 
-- Pull request to `main`: workflow runs `sf project deploy validate` with `RunLocalTests`
-- Merge to `main`: workflow runs `sf project deploy start` with `RunLocalTests`
+- Pull request to `chakki`: workflow runs `sf project deploy validate` with `RunLocalTests`
+- Merge to `chakki`: workflow runs `sf project deploy start` with `RunLocalTests`
 
 ## Notes
 

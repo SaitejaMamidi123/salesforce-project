@@ -3,7 +3,7 @@ name: Deploy Salesforce Metadata
 on:
   push:
     branches:
-      - main
+      - chakki
   workflow_dispatch:
 
 jobs:
