@@ -18,7 +18,7 @@ jobs:
           node-version: 22
 
       - name: Install project dependencies
-        run: npm install
+        run: npm install --legacy-peer-deps --no-audit --no-fund
 
       - name: Install Salesforce CLI
         run: npm install --global @salesforce/cli
