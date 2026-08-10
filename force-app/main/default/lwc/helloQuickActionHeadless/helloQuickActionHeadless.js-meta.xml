@@ -3,11 +3,6 @@
     <apiVersion>61.0</apiVersion>
     <isExposed>true</isExposed>
     <targets>
-        <target> lightning__RecordAction </target>
-        </targets> 
-        <targetConfigs> 
-        <targetConfig targets = "lightning__RecordAction" >
-        <actionType> Action </actionType>
-        </targetConfig>
-        </targetConfigs>
+        <target>lightning__RecordAction</target>
+    </targets>
 </LightningComponentBundle>

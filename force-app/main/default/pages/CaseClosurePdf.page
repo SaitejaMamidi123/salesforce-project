@@ -1,0 +1,57 @@
+<apex:page standardController="Case" renderAs="pdf" applyBodyTag="false">
+    <html>
+        <head>
+            <style>
+                body {
+                    font-family: Helvetica, Arial, sans-serif;
+                    font-size: 12px;
+                    color: #2f2f2f;
+                    margin: 16px;
+                }
+                h1 {
+                    font-size: 20px;
+                    margin-bottom: 12px;
+                }
+                .meta {
+                    border-collapse: collapse;
+                    width: 100%;
+                }
+                .meta td {
+                    border: 1px solid #d8dde6;
+                    padding: 8px;
+                    vertical-align: top;
+                }
+                .label {
+                    width: 180px;
+                    font-weight: bold;
+                    background: #f5f7fa;
+                }
+            </style>
+        </head>
+        <body>
+            <h1>Case Closure Summary</h1>
+            <table class="meta">
+                <tr>
+                    <td class="label">Case Number</td>
+                    <td>{!Case.CaseNumber}</td>
+                </tr>
+                <tr>
+                    <td class="label">Subject</td>
+                    <td>{!Case.Subject}</td>
+                </tr>
+                <tr>
+                    <td class="label">Status</td>
+                    <td>{!Case.Status}</td>
+                </tr>
+                <tr>
+                    <td class="label">Closed Date</td>
+                    <td>{!Case.ClosedDate}</td>
+                </tr>
+                <tr>
+                    <td class="label">Description</td>
+                    <td>{!Case.Description}</td>
+                </tr>
+            </table>
+        </body>
+    </html>
+</apex:page>

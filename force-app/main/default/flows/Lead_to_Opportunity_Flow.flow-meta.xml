@@ -1,0 +1,855 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Flow xmlns="http://soap.sforce.com/2006/04/metadata">
+    <apiVersion>62.0</apiVersion>
+    <description>Triggered when a Lead Status changes to Qualified.
+Steps:
+  1. Convert Lead to Account, Contact, and Opportunity (via Apex).
+  2. Auto-assign Opportunity owner based on Lead Region__c (North/South/East/West).
+  3. Create a follow-up Task for the Sales Rep (due in 3 days).
+  4. Send a welcome email to the new Contact.
+  5. Notify the manager by email when Opportunity Amount &gt; $100K.
+
+Custom field prerequisites:
+  - Lead.Region__c            (Picklist: North, South, East, West)
+  - User.Sales_Region__c      (Picklist: North, South, East, West)</description>
+
+    <!-- ═══════════════════════════════════════════
+         ACTION CALLS
+    ═══════════════════════════════════════════ -->
+
+    <!-- Step 1 – Convert the Lead via Apex -->
+    <actionCalls>
+        <name>Convert_Lead_to_Opportunity</name>
+        <label>Convert Lead to Opportunity</label>
+        <locationX>176</locationX>
+        <locationY>120</locationY>
+        <actionName>LeadConversionHandler</actionName>
+        <actionType>apex</actionType>
+        <connector>
+            <targetReference>Check_Conversion_Success</targetReference>
+        </connector>
+        <faultConnector>
+            <targetReference>Log_Conversion_Error</targetReference>
+        </faultConnector>
+        <inputParameters>
+            <name>leadId</name>
+            <value>
+                <elementReference>$Record.Id</elementReference>
+            </value>
+        </inputParameters>
+        <inputParameters>
+            <name>opportunityName</name>
+            <value>
+                <elementReference>$Record.Company</elementReference>
+            </value>
+        </inputParameters>
+        <inputParameters>
+            <name>convertWithOpportunity</name>
+            <value>
+                <booleanValue>true</booleanValue>
+            </value>
+        </inputParameters>
+        <outputParameters>
+            <assignToReference>varAccountId</assignToReference>
+            <name>accountId</name>
+        </outputParameters>
+        <outputParameters>
+            <assignToReference>varContactId</assignToReference>
+            <name>contactId</name>
+        </outputParameters>
+        <outputParameters>
+            <assignToReference>varOpportunityId</assignToReference>
+            <name>opportunityId</name>
+        </outputParameters>
+        <outputParameters>
+            <assignToReference>varIsSuccess</assignToReference>
+            <name>isSuccess</name>
+        </outputParameters>
+        <outputParameters>
+            <assignToReference>varErrorMessage</assignToReference>
+            <name>errorMessage</name>
+        </outputParameters>
+        <storeOutputAutomatically>false</storeOutputAutomatically>
+    </actionCalls>
+
+    <!-- Step 4 – Send welcome email to the new Contact -->
+    <actionCalls>
+        <name>Send_Welcome_Email</name>
+        <label>Send Welcome Email to Contact</label>
+        <locationX>176</locationX>
+        <locationY>1200</locationY>
+        <actionName>emailSimple</actionName>
+        <actionType>emailSimple</actionType>
+        <connector>
+            <targetReference>Check_High_Value_Opportunity</targetReference>
+        </connector>
+        <inputParameters>
+            <name>emailAddresses</name>
+            <value>
+                <elementReference>Get_Contact_Details.Email</elementReference>
+            </value>
+        </inputParameters>
+        <inputParameters>
+            <name>emailSubject</name>
+            <value>
+                <stringValue>Welcome! Your Account is All Set</stringValue>
+            </value>
+        </inputParameters>
+        <inputParameters>
+            <name>emailBody</name>
+            <value>
+                <elementReference>tmplWelcomeEmailBody</elementReference>
+            </value>
+        </inputParameters>
+        <inputParameters>
+            <name>sendRichBody</name>
+            <value>
+                <booleanValue>false</booleanValue>
+            </value>
+        </inputParameters>
+    </actionCalls>
+
+    <!-- Step 5b – Notify manager via in-app Salesforce notification (Flow native) -->
+    <notificationSends>
+        <name>Notify_Manager</name>
+        <label>Notify Manager via In-App Notification</label>
+        <locationX>50</locationX>
+        <locationY>1680</locationY>
+        <actionName>sendNotificationAction</actionName>
+        <actionType>notification</actionType>
+        <inputParameters>
+            <name>recipients</name>
+            <value>
+                <elementReference>Get_Manager_Details.Id</elementReference>
+            </value>
+        </inputParameters>
+        <inputParameters>
+            <name>title</name>
+            <value>
+                <stringValue>High-Value Opportunity Alert</stringValue>
+            </value>
+        </inputParameters>
+        <inputParameters>
+            <name>body</name>
+            <value>
+                <elementReference>frmNotificationBody</elementReference>
+            </value>
+        </inputParameters>
+        <inputParameters>
+            <name>targetId</name>
+            <value>
+                <elementReference>varOpportunityId</elementReference>
+            </value>
+        </inputParameters>
+    </notificationSends>
+
+    <!-- ═══════════════════════════════════════════
+         ASSIGNMENTS
+    ═══════════════════════════════════════════ -->
+
+    <!-- Fault handler: capture the fault message -->
+    <assignments>
+        <name>Log_Conversion_Error</name>
+        <label>Log Conversion Error</label>
+        <locationX>440</locationX>
+        <locationY>120</locationY>
+        <assignmentItems>
+            <assignToReference>varErrorMessage</assignToReference>
+            <operator>Assign</operator>
+            <value>
+                <elementReference>$Flow.FaultMessage</elementReference>
+            </value>
+        </assignmentItems>
+    </assignments>
+
+    <!-- Region branches – assign varOpportunityOwnerId from each Get Records result -->
+    <assignments>
+        <name>Assign_North_Owner</name>
+        <label>Assign North Region Owner</label>
+        <locationX>50</locationX>
+        <locationY>840</locationY>
+        <assignmentItems>
+            <assignToReference>varOpportunityOwnerId</assignToReference>
+            <operator>Assign</operator>
+            <value>
+                <elementReference>Get_North_Region_Owner.Id</elementReference>
+            </value>
+        </assignmentItems>
+        <connector>
+            <targetReference>Update_Opportunity_Owner</targetReference>
+        </connector>
+    </assignments>
+
+    <assignments>
+        <name>Assign_South_Owner</name>
+        <label>Assign South Region Owner</label>
+        <locationX>314</locationX>
+        <locationY>840</locationY>
+        <assignmentItems>
+            <assignToReference>varOpportunityOwnerId</assignToReference>
+            <operator>Assign</operator>
+            <value>
+                <elementReference>Get_South_Region_Owner.Id</elementReference>
+            </value>
+        </assignmentItems>
+        <connector>
+            <targetReference>Update_Opportunity_Owner</targetReference>
+        </connector>
+    </assignments>
+
+    <assignments>
+        <name>Assign_East_Owner</name>
+        <label>Assign East Region Owner</label>
+        <locationX>578</locationX>
+        <locationY>840</locationY>
+        <assignmentItems>
+            <assignToReference>varOpportunityOwnerId</assignToReference>
+            <operator>Assign</operator>
+            <value>
+                <elementReference>Get_East_Region_Owner.Id</elementReference>
+            </value>
+        </assignmentItems>
+        <connector>
+            <targetReference>Update_Opportunity_Owner</targetReference>
+        </connector>
+    </assignments>
+
+    <assignments>
+        <name>Assign_West_Owner</name>
+        <label>Assign West Region Owner</label>
+        <locationX>842</locationX>
+        <locationY>840</locationY>
+        <assignmentItems>
+            <assignToReference>varOpportunityOwnerId</assignToReference>
+            <operator>Assign</operator>
+            <value>
+                <elementReference>Get_West_Region_Owner.Id</elementReference>
+            </value>
+        </assignmentItems>
+        <connector>
+            <targetReference>Update_Opportunity_Owner</targetReference>
+        </connector>
+    </assignments>
+
+    <!-- Default fallback: keep the Lead owner -->
+    <assignments>
+        <name>Assign_Default_Owner</name>
+        <label>Assign Default Owner (Lead Owner)</label>
+        <locationX>1106</locationX>
+        <locationY>840</locationY>
+        <assignmentItems>
+            <assignToReference>varOpportunityOwnerId</assignToReference>
+            <operator>Assign</operator>
+            <value>
+                <elementReference>$Record.OwnerId</elementReference>
+            </value>
+        </assignmentItems>
+        <connector>
+            <targetReference>Update_Opportunity_Owner</targetReference>
+        </connector>
+    </assignments>
+
+    <!-- ═══════════════════════════════════════════
+         DECISIONS
+    ═══════════════════════════════════════════ -->
+
+    <!-- Was the Apex conversion successful? -->
+    <decisions>
+        <name>Check_Conversion_Success</name>
+        <label>Conversion Successful?</label>
+        <locationX>176</locationX>
+        <locationY>240</locationY>
+        <defaultConnectorLabel>No – Conversion Failed</defaultConnectorLabel>
+        <rules>
+            <name>Conversion_Succeeded</name>
+            <conditionLogic>and</conditionLogic>
+            <conditions>
+                <leftValueReference>varIsSuccess</leftValueReference>
+                <operator>EqualTo</operator>
+                <rightValue>
+                    <booleanValue>true</booleanValue>
+                </rightValue>
+            </conditions>
+            <connector>
+                <targetReference>Get_Converted_Opportunity</targetReference>
+            </connector>
+            <label>Yes – Success</label>
+        </rules>
+    </decisions>
+
+    <!-- Route to the correct Sales Rep based on Lead Region -->
+    <decisions>
+        <name>Assign_Owner_By_Region</name>
+        <label>Assign Owner by Region</label>
+        <locationX>176</locationX>
+        <locationY>600</locationY>
+        <defaultConnector>
+            <targetReference>Assign_Default_Owner</targetReference>
+        </defaultConnector>
+        <defaultConnectorLabel>Default / Unmatched Region</defaultConnectorLabel>
+        <rules>
+            <name>North_Region</name>
+            <conditionLogic>and</conditionLogic>
+            <conditions>
+                <leftValueReference>$Record.Region__c</leftValueReference>
+                <operator>EqualTo</operator>
+                <rightValue>
+                    <stringValue>North</stringValue>
+                </rightValue>
+            </conditions>
+            <connector>
+                <targetReference>Get_North_Region_Owner</targetReference>
+            </connector>
+            <label>North</label>
+        </rules>
+        <rules>
+            <name>South_Region</name>
+            <conditionLogic>and</conditionLogic>
+            <conditions>
+                <leftValueReference>$Record.Region__c</leftValueReference>
+                <operator>EqualTo</operator>
+                <rightValue>
+                    <stringValue>South</stringValue>
+                </rightValue>
+            </conditions>
+            <connector>
+                <targetReference>Get_South_Region_Owner</targetReference>
+            </connector>
+            <label>South</label>
+        </rules>
+        <rules>
+            <name>East_Region</name>
+            <conditionLogic>and</conditionLogic>
+            <conditions>
+                <leftValueReference>$Record.Region__c</leftValueReference>
+                <operator>EqualTo</operator>
+                <rightValue>
+                    <stringValue>East</stringValue>
+                </rightValue>
+            </conditions>
+            <connector>
+                <targetReference>Get_East_Region_Owner</targetReference>
+            </connector>
+            <label>East</label>
+        </rules>
+        <rules>
+            <name>West_Region</name>
+            <conditionLogic>and</conditionLogic>
+            <conditions>
+                <leftValueReference>$Record.Region__c</leftValueReference>
+                <operator>EqualTo</operator>
+                <rightValue>
+                    <stringValue>West</stringValue>
+                </rightValue>
+            </conditions>
+            <connector>
+                <targetReference>Get_West_Region_Owner</targetReference>
+            </connector>
+            <label>West</label>
+        </rules>
+    </decisions>
+
+    <!-- Is this a high-value opportunity (> $100K)? -->
+    <decisions>
+        <name>Check_High_Value_Opportunity</name>
+        <label>Opportunity Amount &gt; $100K?</label>
+        <locationX>176</locationX>
+        <locationY>1320</locationY>
+        <defaultConnectorLabel>No – &lt;= $100K</defaultConnectorLabel>
+        <rules>
+            <name>High_Value_Deal</name>
+            <conditionLogic>and</conditionLogic>
+            <conditions>
+                <leftValueReference>Get_Converted_Opportunity.Amount</leftValueReference>
+                <operator>GreaterThan</operator>
+                <rightValue>
+                    <numberValue>100000</numberValue>
+                </rightValue>
+            </conditions>
+            <connector>
+                <targetReference>Get_Opportunity_Owner</targetReference>
+            </connector>
+            <label>Yes – High Value</label>
+        </rules>
+    </decisions>
+
+    <!-- ═══════════════════════════════════════════
+         FORMULAS
+    ═══════════════════════════════════════════ -->
+
+    <!-- Follow-up task due date: today + 3 days -->
+    <formulas>
+        <name>frmFollowUpDate</name>
+        <dataType>Date</dataType>
+        <expression>TODAY() + 3</expression>
+    </formulas>
+
+    <!-- Notification body for manager -->
+    <formulas>
+        <name>frmNotificationBody</name>
+        <dataType>String</dataType>
+        <expression>"New opportunity: " &amp; Get_Converted_Opportunity.Name &amp; " ($" &amp; TEXT(Get_Converted_Opportunity.Amount) &amp; ") from " &amp; frmContactFullName &amp; ". Click to view details."</expression>
+    </formulas>
+
+    <!-- Contact full name for notification -->
+    <formulas>
+        <name>frmContactFullName</name>
+        <dataType>String</dataType>
+        <expression>Get_Contact_Details.FirstName &amp; " " &amp; Get_Contact_Details.LastName</expression>
+    </formulas>
+
+    <!-- ═══════════════════════════════════════════
+         FLOW LABEL / METADATA
+    ═══════════════════════════════════════════ -->
+
+    <interviewLabel>Lead to Opportunity Flow {!$Flow.CurrentDateTime}</interviewLabel>
+    <label>Lead to Opportunity Flow</label>
+    <processMetadataValues>
+        <name>BuilderType</name>
+        <value>
+            <stringValue>LightningFlowBuilder</stringValue>
+        </value>
+    </processMetadataValues>
+    <processMetadataValues>
+        <name>CanvasMode</name>
+        <value>
+            <stringValue>AUTO_LAYOUT_CANVAS</stringValue>
+        </value>
+    </processMetadataValues>
+    <processMetadataValues>
+        <name>OriginBuilderType</name>
+        <value>
+            <stringValue>LightningFlowBuilder</stringValue>
+        </value>
+    </processMetadataValues>
+    <processType>AutoLaunchedFlow</processType>
+
+    <!-- ═══════════════════════════════════════════
+         RECORD CREATES
+    ═══════════════════════════════════════════ -->
+
+    <!-- Step 3 – Create follow-up Task for the assigned Sales Rep -->
+    <recordCreates>
+        <name>Create_Follow_Up_Task</name>
+        <label>Create Follow-Up Task for Sales Rep</label>
+        <locationX>176</locationX>
+        <locationY>1080</locationY>
+        <connector>
+            <targetReference>Send_Welcome_Email</targetReference>
+        </connector>
+        <inputAssignments>
+            <field>ActivityDate</field>
+            <value>
+                <elementReference>frmFollowUpDate</elementReference>
+            </value>
+        </inputAssignments>
+        <inputAssignments>
+            <field>Description</field>
+            <value>
+                <stringValue>Follow up with the Contact from the converted Lead. Clarify requirements and agree on next steps.</stringValue>
+            </value>
+        </inputAssignments>
+        <inputAssignments>
+            <field>OwnerId</field>
+            <value>
+                <elementReference>varOpportunityOwnerId</elementReference>
+            </value>
+        </inputAssignments>
+        <inputAssignments>
+            <field>Priority</field>
+            <value>
+                <stringValue>High</stringValue>
+            </value>
+        </inputAssignments>
+        <inputAssignments>
+            <field>Status</field>
+            <value>
+                <stringValue>Not Started</stringValue>
+            </value>
+        </inputAssignments>
+        <inputAssignments>
+            <field>Subject</field>
+            <value>
+                <stringValue>Follow Up – New Opportunity from Lead Conversion</stringValue>
+            </value>
+        </inputAssignments>
+        <inputAssignments>
+            <field>WhatId</field>
+            <value>
+                <elementReference>varOpportunityId</elementReference>
+            </value>
+        </inputAssignments>
+        <object>Task</object>
+    </recordCreates>
+
+    <!-- ═══════════════════════════════════════════
+         RECORD LOOKUPS
+    ═══════════════════════════════════════════ -->
+
+    <!-- Fetch the newly created Opportunity -->
+    <recordLookups>
+        <name>Get_Converted_Opportunity</name>
+        <label>Get Converted Opportunity</label>
+        <locationX>176</locationX>
+        <locationY>360</locationY>
+        <assignNullValuesIfNoRecordsFound>false</assignNullValuesIfNoRecordsFound>
+        <connector>
+            <targetReference>Get_Contact_Details</targetReference>
+        </connector>
+        <filterLogic>and</filterLogic>
+        <filters>
+            <field>Id</field>
+            <operator>EqualTo</operator>
+            <value>
+                <elementReference>varOpportunityId</elementReference>
+            </value>
+        </filters>
+        <getFirstRecordOnly>true</getFirstRecordOnly>
+        <object>Opportunity</object>
+        <queriedFields>Id</queriedFields>
+        <queriedFields>Name</queriedFields>
+        <queriedFields>Amount</queriedFields>
+        <queriedFields>OwnerId</queriedFields>
+        <queriedFields>CloseDate</queriedFields>
+        <queriedFields>StageName</queriedFields>
+        <storeOutputAutomatically>true</storeOutputAutomatically>
+    </recordLookups>
+
+    <!-- Fetch the newly created Contact (for welcome email) -->
+    <recordLookups>
+        <name>Get_Contact_Details</name>
+        <label>Get Contact Details</label>
+        <locationX>176</locationX>
+        <locationY>480</locationY>
+        <assignNullValuesIfNoRecordsFound>false</assignNullValuesIfNoRecordsFound>
+        <connector>
+            <targetReference>Assign_Owner_By_Region</targetReference>
+        </connector>
+        <filterLogic>and</filterLogic>
+        <filters>
+            <field>Id</field>
+            <operator>EqualTo</operator>
+            <value>
+                <elementReference>varContactId</elementReference>
+            </value>
+        </filters>
+        <getFirstRecordOnly>true</getFirstRecordOnly>
+        <object>Contact</object>
+        <queriedFields>Id</queriedFields>
+        <queriedFields>FirstName</queriedFields>
+        <queriedFields>LastName</queriedFields>
+        <queriedFields>Email</queriedFields>
+        <storeOutputAutomatically>true</storeOutputAutomatically>
+    </recordLookups>
+
+    <!-- Region-based Sales Rep lookups (User.Sales_Region__c custom field) -->
+    <recordLookups>
+        <name>Get_North_Region_Owner</name>
+        <label>Get North Region Sales Rep</label>
+        <locationX>50</locationX>
+        <locationY>720</locationY>
+        <assignNullValuesIfNoRecordsFound>false</assignNullValuesIfNoRecordsFound>
+        <connector>
+            <targetReference>Assign_North_Owner</targetReference>
+        </connector>
+        <filterLogic>and</filterLogic>
+        <filters>
+            <field>Sales_Region__c</field>
+            <operator>EqualTo</operator>
+            <value>
+                <stringValue>North</stringValue>
+            </value>
+        </filters>
+        <filters>
+            <field>IsActive</field>
+            <operator>EqualTo</operator>
+            <value>
+                <booleanValue>true</booleanValue>
+            </value>
+        </filters>
+        <getFirstRecordOnly>true</getFirstRecordOnly>
+        <object>User</object>
+        <queriedFields>Id</queriedFields>
+        <queriedFields>Name</queriedFields>
+        <queriedFields>ManagerId</queriedFields>
+        <storeOutputAutomatically>true</storeOutputAutomatically>
+    </recordLookups>
+
+    <recordLookups>
+        <name>Get_South_Region_Owner</name>
+        <label>Get South Region Sales Rep</label>
+        <locationX>314</locationX>
+        <locationY>720</locationY>
+        <assignNullValuesIfNoRecordsFound>false</assignNullValuesIfNoRecordsFound>
+        <connector>
+            <targetReference>Assign_South_Owner</targetReference>
+        </connector>
+        <filterLogic>and</filterLogic>
+        <filters>
+            <field>Sales_Region__c</field>
+            <operator>EqualTo</operator>
+            <value>
+                <stringValue>South</stringValue>
+            </value>
+        </filters>
+        <filters>
+            <field>IsActive</field>
+            <operator>EqualTo</operator>
+            <value>
+                <booleanValue>true</booleanValue>
+            </value>
+        </filters>
+        <getFirstRecordOnly>true</getFirstRecordOnly>
+        <object>User</object>
+        <queriedFields>Id</queriedFields>
+        <queriedFields>Name</queriedFields>
+        <queriedFields>ManagerId</queriedFields>
+        <storeOutputAutomatically>true</storeOutputAutomatically>
+    </recordLookups>
+
+    <recordLookups>
+        <name>Get_East_Region_Owner</name>
+        <label>Get East Region Sales Rep</label>
+        <locationX>578</locationX>
+        <locationY>720</locationY>
+        <assignNullValuesIfNoRecordsFound>false</assignNullValuesIfNoRecordsFound>
+        <connector>
+            <targetReference>Assign_East_Owner</targetReference>
+        </connector>
+        <filterLogic>and</filterLogic>
+        <filters>
+            <field>Sales_Region__c</field>
+            <operator>EqualTo</operator>
+            <value>
+                <stringValue>East</stringValue>
+            </value>
+        </filters>
+        <filters>
+            <field>IsActive</field>
+            <operator>EqualTo</operator>
+            <value>
+                <booleanValue>true</booleanValue>
+            </value>
+        </filters>
+        <getFirstRecordOnly>true</getFirstRecordOnly>
+        <object>User</object>
+        <queriedFields>Id</queriedFields>
+        <queriedFields>Name</queriedFields>
+        <queriedFields>ManagerId</queriedFields>
+        <storeOutputAutomatically>true</storeOutputAutomatically>
+    </recordLookups>
+
+    <recordLookups>
+        <name>Get_West_Region_Owner</name>
+        <label>Get West Region Sales Rep</label>
+        <locationX>842</locationX>
+        <locationY>720</locationY>
+        <assignNullValuesIfNoRecordsFound>false</assignNullValuesIfNoRecordsFound>
+        <connector>
+            <targetReference>Assign_West_Owner</targetReference>
+        </connector>
+        <filterLogic>and</filterLogic>
+        <filters>
+            <field>Sales_Region__c</field>
+            <operator>EqualTo</operator>
+            <value>
+                <stringValue>West</stringValue>
+            </value>
+        </filters>
+        <filters>
+            <field>IsActive</field>
+            <operator>EqualTo</operator>
+            <value>
+                <booleanValue>true</booleanValue>
+            </value>
+        </filters>
+        <getFirstRecordOnly>true</getFirstRecordOnly>
+        <object>User</object>
+        <queriedFields>Id</queriedFields>
+        <queriedFields>Name</queriedFields>
+        <queriedFields>ManagerId</queriedFields>
+        <storeOutputAutomatically>true</storeOutputAutomatically>
+    </recordLookups>
+
+    <!-- Get Opportunity owner to find their manager -->
+    <recordLookups>
+        <name>Get_Opportunity_Owner</name>
+        <label>Get Opportunity Owner</label>
+        <locationX>50</locationX>
+        <locationY>1440</locationY>
+        <assignNullValuesIfNoRecordsFound>false</assignNullValuesIfNoRecordsFound>
+        <connector>
+            <targetReference>Get_Manager_Details</targetReference>
+        </connector>
+        <filterLogic>and</filterLogic>
+        <filters>
+            <field>Id</field>
+            <operator>EqualTo</operator>
+            <value>
+                <elementReference>varOpportunityOwnerId</elementReference>
+            </value>
+        </filters>
+        <getFirstRecordOnly>true</getFirstRecordOnly>
+        <object>User</object>
+        <queriedFields>Id</queriedFields>
+        <queriedFields>Name</queriedFields>
+        <queriedFields>ManagerId</queriedFields>
+        <queriedFields>Email</queriedFields>
+        <storeOutputAutomatically>true</storeOutputAutomatically>
+    </recordLookups>
+
+    <!-- Get the manager's email address -->
+    <recordLookups>
+        <name>Get_Manager_Details</name>
+        <label>Get Manager Details</label>
+        <locationX>50</locationX>
+        <locationY>1560</locationY>
+        <assignNullValuesIfNoRecordsFound>false</assignNullValuesIfNoRecordsFound>
+        <connector>
+            <targetReference>Notify_Manager_Email</targetReference>
+        </connector>
+        <filterLogic>and</filterLogic>
+        <filters>
+            <field>Id</field>
+            <operator>EqualTo</operator>
+            <value>
+                <elementReference>Get_Opportunity_Owner.ManagerId</elementReference>
+            </value>
+        </filters>
+        <getFirstRecordOnly>true</getFirstRecordOnly>
+        <object>User</object>
+        <queriedFields>Id</queriedFields>
+        <queriedFields>Name</queriedFields>
+        <queriedFields>Email</queriedFields>
+        <storeOutputAutomatically>true</storeOutputAutomatically>
+    </recordLookups>
+
+    <!-- ═══════════════════════════════════════════
+         RECORD UPDATES
+    ═══════════════════════════════════════════ -->
+
+    <!-- Step 2 – Set the Opportunity owner based on region -->
+    <recordUpdates>
+        <name>Update_Opportunity_Owner</name>
+        <label>Update Opportunity Owner</label>
+        <locationX>176</locationX>
+        <locationY>960</locationY>
+        <connector>
+            <targetReference>Create_Follow_Up_Task</targetReference>
+        </connector>
+        <filterLogic>and</filterLogic>
+        <filters>
+            <field>Id</field>
+            <operator>EqualTo</operator>
+            <value>
+                <elementReference>varOpportunityId</elementReference>
+            </value>
+        </filters>
+        <inputAssignments>
+            <field>OwnerId</field>
+            <value>
+                <elementReference>varOpportunityOwnerId</elementReference>
+            </value>
+        </inputAssignments>
+        <object>Opportunity</object>
+    </recordUpdates>
+
+    <!-- ═══════════════════════════════════════════
+         START ELEMENT
+    ═══════════════════════════════════════════ -->
+
+    <start>
+        <locationX>50</locationX>
+        <locationY>0</locationY>
+        <connector>
+            <targetReference>Convert_Lead_to_Opportunity</targetReference>
+        </connector>
+        <!-- Only fire when Status CHANGES TO Qualified, not on every save -->
+        <doesRequireRecordChangedToMeetCriteria>true</doesRequireRecordChangedToMeetCriteria>
+        <filterLogic>and</filterLogic>
+        <filters>
+            <field>Status</field>
+            <operator>EqualTo</operator>
+            <value>
+                <stringValue>Qualified</stringValue>
+            </value>
+        </filters>
+        <object>Lead</object>
+        <recordTriggerType>Update</recordTriggerType>
+        <triggerType>RecordAfterSave</triggerType>
+    </start>
+
+    <status>Active</status>
+
+    <!-- ═══════════════════════════════════════════
+         TEXT TEMPLATES
+    ═══════════════════════════════════════════ -->
+
+    <textTemplates>
+        <name>tmplWelcomeEmailBody</name>
+        <isViewedAsPlainText>true</isViewedAsPlainText>
+        <text>Dear {!Get_Contact_Details.FirstName},
+
+Welcome! We are thrilled to have you on board.
+
+Your dedicated Sales Representative will be reaching out within the next 3 business days to discuss your requirements and outline the next steps.
+
+If you have any questions in the meantime, please do not hesitate to reply to this email.
+
+Best regards,
+The Sales Team</text>
+    </textTemplates>
+
+    <!-- ═══════════════════════════════════════════
+         VARIABLES
+    ═══════════════════════════════════════════ -->
+
+    <variables>
+        <name>varAccountId</name>
+        <dataType>String</dataType>
+        <isCollection>false</isCollection>
+        <isInput>false</isInput>
+        <isOutput>false</isOutput>
+    </variables>
+
+    <variables>
+        <name>varContactId</name>
+        <dataType>String</dataType>
+        <isCollection>false</isCollection>
+        <isInput>false</isInput>
+        <isOutput>false</isOutput>
+    </variables>
+
+    <variables>
+        <name>varOpportunityId</name>
+        <dataType>String</dataType>
+        <isCollection>false</isCollection>
+        <isInput>false</isInput>
+        <isOutput>false</isOutput>
+    </variables>
+
+    <variables>
+        <name>varIsSuccess</name>
+        <dataType>Boolean</dataType>
+        <isCollection>false</isCollection>
+        <isInput>false</isInput>
+        <isOutput>false</isOutput>
+    </variables>
+
+    <variables>
+        <name>varErrorMessage</name>
+        <dataType>String</dataType>
+        <isCollection>false</isCollection>
+        <isInput>false</isInput>
+        <isOutput>false</isOutput>
+    </variables>
+
+    <variables>
+        <name>varOpportunityOwnerId</name>
+        <dataType>String</dataType>
+        <isCollection>false</isCollection>
+        <isInput>false</isInput>
+        <isOutput>false</isOutput>
+    </variables>
+
+</Flow>

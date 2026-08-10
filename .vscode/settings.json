@@ -5,6 +5,7 @@
     "**/.sf": true,
     "**/.sfdx": true
   },
+  "xml.validation.enabled": false,
   "xml.preferences.showSchemaDocumentationType": "none",
   "salesforcedx-vscode-apex.java.home": "C:\\Users\\SA20559323\\Saiteja\\NEW\\Learning\\.tools\\java\\jdk-17.0.19+10"
 }
